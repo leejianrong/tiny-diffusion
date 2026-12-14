@@ -8,6 +8,7 @@ Trust the code over the docs where they disagree, and fix the docs.
 - Install: `uv sync --extra cpu` (or `--extra gpu`). Always pass `--extra cpu` to `uv run`
   too: a bare `uv run` re-syncs the env and drops torch.
 - Test: `uv run --extra cpu pytest -q` (CPU, about 10 s)
+- Train: `uv run --extra cpu python train.py configs/smoke.json --set Trainer.folder=<dir of >=100 images>`
 - Lint: `uvx ruff check .` (rules E9 and F only)
 - Notebook outputs must be stripped: `uvx nbstripout notebooks/*.ipynb`
 - `scripts/pre-push` runs all three and mirrors CI; install per the README.

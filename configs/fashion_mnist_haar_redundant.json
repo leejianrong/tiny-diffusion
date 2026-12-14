@@ -1,0 +1,14 @@
+{
+  "LiftingDenoiser": {
+    "input_channels": 1, "coarse_channels": 3, "hidden_channels": 128, "num_lifting_steps": 4,
+    "lifting_type": "revnet", "detail_denoiser": "clista", "split_merge_type": "haar_redundant",
+    "do_convert_t_to_sigma": true, "num_haar_scales": 4
+  },
+  "GaussianDiffusion": {"image_size": 32, "timesteps": 1000, "sampling_timesteps": 50, "objective": "pred_x0"},
+  "Trainer": {
+    "folder": "data/fashion_mnist", "results_folder": "results/fashion_mnist_haar_redundant",
+    "train_batch_size": 128, "train_lr": 1e-4, "train_num_steps": 100000, "ema_update_every": 10,
+    "save_and_sample_every": 20000, "num_samples": 100, "calculate_fid": true, "amp": true,
+    "save_best_and_latest_only": true, "convert_image_to": "L"
+  }
+}
