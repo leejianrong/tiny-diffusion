@@ -51,6 +51,10 @@ uv run --extra cpu python train.py configs/smoke.json --set Trainer.folder=data/
 Evaluate a denoiser checkpoint (PSNR/SSIM/MSE at seven noise levels, CSV next to it):
 `uv run --extra cpu python eval.py model.pt --dataset FashionMNIST`.
 
+Ablations (CPU, small Fashion-MNIST subset): `train_denoiser.py` trains a plain denoiser and
+`ablate.py configs/ablation_smoke.json --out runs/abl` runs a config grid x seeds, evaluates each
+run and appends to one `results.csv` (finished runs are skipped on re-run).
+
 `configs/fashion_mnist_haar_redundant.json` is the notebook setup (100k steps with FID); it needs a
 GPU in practice. The notebooks in `notebooks/` hold the original experiments (outputs stripped;
 figures in `docs/figures/`).

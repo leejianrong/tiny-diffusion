@@ -1,0 +1,17 @@
+{
+  "base": {
+    "model": {
+      "input_channels": 3, "hidden_channels": 8, "num_lifting_steps": 1, "latent_channels": 9,
+      "lifting_type": "revnet", "detail_denoiser": "clista", "split_merge_type": "haar",
+      "do_convert_t_to_sigma": true
+    },
+    "train": {
+      "dataset": "FashionMNIST", "n_train": 128, "n_val": 64, "epochs": 1, "batch_size": 32,
+      "lr": 0.0001,
+      "loss_weights": {"splitmerge_orthogonal_weight": null, "spectral_norm_weight": null}
+    }
+  },
+  "grid": {"model.lifting_type": ["revnet", "fixed"]},
+  "seeds": [0, 1],
+  "eval_limit": 64
+}
