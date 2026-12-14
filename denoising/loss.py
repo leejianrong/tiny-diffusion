@@ -79,10 +79,7 @@ class LiftingDenoiserLoss(nn.Module):
             model.detail_denoiser_type == "clista" and \
             is_valid_weight(self.clista_orthogonal_weight):
             
-            try:
-                custom_loss_components["clista_orthogonal"] = model.detail_denoiser.orthogonality_loss()
-            except ValueError as e:
-                print(f"Warning: {e}")
+            custom_loss_components["clista_orthogonal"] = model.detail_denoiser.orthogonality_loss()
             
         if hasattr(model, "lifting_steps") and \
             is_valid_weight(self.spectral_norm_weight):
@@ -95,7 +92,7 @@ class LiftingDenoiserLoss(nn.Module):
         # get weights sum of losses
         total_loss = self.reconstruction_weight * reconstruction_loss
         
-        # a term is skipped when it was not computed (wrong model type, or its ValueError above)
+        # a term is skipped when it was not computed (wrong model type)
         for weight, name in (
             (self.clista_orthogonal_weight, "clista_orthogonal"),
             (self.spectral_norm_weight, "lifting_spectral_norm"),
