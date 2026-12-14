@@ -1,2 +1,66 @@
-# TinyDiffusion
-TinyDiffusion final year project
+# tiny-diffusion
+
+Diffusion models whose denoiser works in a wavelet-like domain. An image is split into a
+coarse part and detail channels (Haar, redundant Haar, DCT or learnable filters), passed
+through invertible lifting steps, denoised on the detail channels (CLISTA or a small UNet),
+and merged back. Code from a master's thesis, trained on CIFAR-10 and Fashion-MNIST.
+
+![Coarse/detail split of an image](docs/figures/diagrams_for_report/cell05_1.png)
+
+## Quick start
+
+Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync --extra cpu        # or --extra gpu for CUDA wheels
+uv run --extra cpu pytest -q
+```
+
+## Usage
+
+Plug the denoiser into a (vendored) DDPM and take a training step and samples:
+
+```python
+import torch
+from diffusion.denoising_diffusion_pytorch import GaussianDiffusion
+from models.lifting_denoiser import LiftingDenoiser
+
+model = LiftingDenoiser(
+    split_merge_type="haar", lifting_type="revnet", detail_denoiser="clista",
+    hidden_channels=32, num_lifting_steps=2, latent_channels=32,
+)
+diffusion = GaussianDiffusion(model, image_size=32, timesteps=100, sampling_timesteps=100)
+loss = diffusion(torch.rand(4, 3, 32, 32))   # images in [0, 1]
+loss.backward()
+samples = diffusion.sample(batch_size=2)     # (2, 3, 32, 32)
+```
+
+Options: `split_merge_type` in `haar | haar_redundant | dct | learnable`,
+`lifting_type` in `revnet | soft_threshold | fixed`, `detail_denoiser` in `clista | unet`.
+See `models/lifting_denoiser.py` for the rest.
+
+For full training runs see the notebooks in `notebooks/` (outputs are stripped; figures are in
+`docs/figures/`). A train/eval CLI with configs is planned.
+
+## Layout
+
+- `models/`: `LiftingDenoiser`, wavelet/lifting/CLISTA blocks (`winnet/`), UNet
+- `denoising/`: noisy-image dataset, training loop, losses, PSNR/SSIM
+- `diffusion/`: vendored DDPM from lucidrains, see `diffusion/UPSTREAM.md`
+- `notebooks/`: experiments and report figures
+- `docs/`: [split-merge round-trip audit](docs/splitmerge-invertibility.md), [thesis](docs/thesis.md)
+
+## Known limitations
+
+Only plain Haar reconstructs exactly; `haar_redundant`, `learnable` and `dct` do not round-trip
+(`docs/splitmerge-invertibility.md`).
+
+## Contributing
+
+`scripts/pre-push` mirrors CI (ruff, notebook-output check, pytest); install it with
+`ln -sf ../../scripts/pre-push .git/hooks/pre-push`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). `diffusion/` is derived from MIT-licensed
+[lucidrains/denoising-diffusion-pytorch](https://github.com/lucidrains/denoising-diffusion-pytorch).
