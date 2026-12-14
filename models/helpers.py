@@ -6,7 +6,7 @@ UNet, GaussianDiffusion, and Trainer classes.
 from __future__ import annotations
 
 import math
-from typing import Callable, Generator, Iterable, List
+from typing import Callable, Generator, Iterable, List, Tuple
 
 
 # ──────────────────────────────────────────────────────────────────────────────

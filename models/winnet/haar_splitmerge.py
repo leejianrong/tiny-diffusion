@@ -1,8 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import math
-from .splitmerge_utils import match_spatial_dims, orthonormalize_groupwise
+from .splitmerge_utils import match_spatial_dims
 
 class HaarSplitMerge(nn.Module):
     """

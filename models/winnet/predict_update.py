@@ -1,6 +1,4 @@
-import torch
 from torch import nn, Tensor
-import torch.nn.functional as F
 
 from .soft_threshold import SoftThresholdConv, SoftThresholdResBlock
 from .conv_blocks import ConvBlock, ResBlock
