@@ -1,0 +1,39 @@
+[project]
+name = "tiny-diffusion"
+version = "0.1.0"
+description = "Lifting-scheme / wavelet denoisers as diffusion backbones (master's thesis code)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate",
+    "einops",
+    "ema-pytorch",
+    "matplotlib",
+    "numpy",
+    "pillow",
+    "pytorch-fid",
+    "scipy",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+# Pick exactly one: `uv sync --extra cpu` or `uv sync --extra gpu`.
+cpu = ["torch", "torchvision"]
+gpu = ["torch", "torchvision"]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.uv]
+package = false
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", extra = "cpu" }]
+torchvision = [{ index = "pytorch-cpu", extra = "cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
