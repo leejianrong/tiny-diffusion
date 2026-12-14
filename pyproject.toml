@@ -37,3 +37,18 @@ torchvision = [{ index = "pytorch-cpu", extra = "cpu" }]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.ruff]
+# diffusion/ is vendored and gets pruned in TDF-6; lint it after that.
+extend-exclude = ["*.ipynb", "diffusion"]
+
+[tool.ruff.lint]
+# Correctness only for now (syntax errors, pyflakes); style rules can be added later.
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# re-exports used by models/lifting_denoiser.py
+"models/winnet/splitmerge.py" = ["F401"]

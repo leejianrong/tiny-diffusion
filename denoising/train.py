@@ -1,10 +1,6 @@
 import torch
 import time
-from tqdm import tqdm
 
-import torch
-import time
-from .loss import LiftingDenoiserLoss
 
 
 def print_loss_components(loss_components, end=", "):

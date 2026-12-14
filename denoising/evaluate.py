@@ -1,6 +1,5 @@
 import torch
 import torch.nn.functional as F
-from torch import nn
 import matplotlib.pyplot as plt
 
 def calculate_psnr(pred: torch.Tensor, clean: torch.Tensor, max_val: float = 1.0) -> torch.Tensor:
