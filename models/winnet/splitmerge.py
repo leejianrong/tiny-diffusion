@@ -75,8 +75,10 @@ class DCTSplitMerge(nn.Module):
         coarse_to_in_ch_ratio: int = 1,
         patch_size: int = 4,
         out_channels: int | None = None,
+        dilation: int = 1,
     ):
         super().__init__()
+        self.dilation = dilation
         if out_channels is None:
             out_channels = patch_size**2
         if out_channels > patch_size**2:
@@ -96,12 +98,12 @@ class DCTSplitMerge(nn.Module):
         B, C, H, W = x.shape
         if C != self.in_ch:
             raise ValueError(f"Expected {self.in_ch} input channels, got {C}.")
-        f = circular_analysis(x, self.analysis_filters, self.in_ch)
+        f = circular_analysis(x, self.analysis_filters, self.in_ch, self.dilation)
         return f[:, : self.h * C], f[:, self.h * C :]
 
     def inverse(self, x_coarse, x_detail):
         f_hat = torch.cat([x_coarse, x_detail], dim=1)
-        return circular_synthesis(f_hat, self.analysis_filters, self.in_ch)
+        return circular_synthesis(f_hat, self.analysis_filters, self.in_ch, self.dilation)
 
 
 # Learnable (Cayley) ---------------------------------------------------------
