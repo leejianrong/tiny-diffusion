@@ -76,8 +76,10 @@ figures in `docs/figures/`).
 
 ## Known limitations
 
-Only plain Haar reconstructs exactly; `haar_redundant`, `learnable` and `dct` do not round-trip
-(`docs/splitmerge-invertibility.md`).
+- All split-merge operators now reconstruct exactly (`docs/splitmerge-invertibility.md`), so checkpoints
+  trained with `haar_redundant`, `learnable` or `dct` before that fix are invalid.
+- The WINNet paper's numbers are not reproduced; see `docs/winnet-reproduction.md`.
+- `diffusion/` and the notebooks are not part of the CI-tested surface; some notebooks are stale.
 
 ## Contributing
 
