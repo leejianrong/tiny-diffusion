@@ -5,10 +5,11 @@ torch = pytest.importorskip("torch")
 from denoising.loss import LiftingDenoiserLoss
 from models.lifting_denoiser import LiftingDenoiser
 from models.winnet.lifting import RevNetLiftingPair
+from models.winnet.splitmerge_utils import circular_analysis, circular_synthesis  # noqa: E402
 from models.winnet.splitmerge import (
     DCTSplitMerge,
     HaarSplitMerge,
-    LearnableHaarSplitMerge,
+    CayleySplitMerge,
     MultiScaleStationaryHaar,
     StationaryHaarSplitMerge,
 )
@@ -53,16 +54,6 @@ def test_haar_split_merge_is_invertible():
     assert torch.allclose(op.inverse(coarse, detail), X, atol=1e-5)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="DCT inverse(split(x)) returns p*x for odd p; see docs/splitmerge-invertibility.md",
-)
-def test_dct_split_merge_is_invertible():
-    op = DCTSplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, patch_size=3)
-    coarse, detail = op(X)
-    assert torch.allclose(op.inverse(coarse, detail), X, atol=1e-4)
-
-
 def test_revnet_lifting_is_invertible():
     pair = RevNetLiftingPair(coarse_ch=3, detail_ch=9, hidden_ch=8)
     coarse, detail = torch.randn(2, 3, 16, 16), torch.randn(2, 9, 16, 16)
@@ -79,20 +70,47 @@ def test_default_loss_runs_for_every_split_merge(split_merge):
     assert "reconstruction_loss" in components
 
 
+def _perturbed_cayley():
+    op = CayleySplitMerge(
+        in_channels=3, coarse_to_in_ch_ratio=1, patch_size=2, num_filters=6
+    )
+    with torch.no_grad():
+        op.theta.normal_(
+            0, 0.5
+        )  # any parameters give an orthogonal matrix, hence a tight frame
+    return op
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="2x2 filters with padding=1 give 33x33 maps that are bilinearly resized to 32x32, "
-    "so the round trip is lossy; see docs/splitmerge-invertibility.md",
-)
+
 @pytest.mark.parametrize(
     "op",
     [
+        HaarSplitMerge(),
         StationaryHaarSplitMerge(in_channels=3),
-        MultiScaleStationaryHaar(num_scales=2, coarse_to_in_ch_ratio=3, in_channels=3),
-        LearnableHaarSplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, num_filters=4),
+        MultiScaleStationaryHaar(num_scales=3, coarse_to_in_ch_ratio=3, in_channels=3),
+        DCTSplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, patch_size=3),
+        DCTSplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, patch_size=4),
+        DCTSplitMerge(in_channels=3, coarse_to_in_ch_ratio=2, patch_size=5),
+        CayleySplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, patch_size=4),
+        _perturbed_cayley(),
     ],
-    ids=["stationary_haar", "multiscale_haar", "learnable_haar"],
+    ids=[
+        "haar",
+        "stationary_haar",
+        "multiscale_haar",
+        "dct3",
+        "dct4",
+        "dct5",
+        "cayley4",
+        "cayley_random",
+    ],
 )
-def test_redundant_haar_split_merge_is_invertible(op):
-    assert torch.allclose(op.inverse(*op(X)), X, atol=1e-4)
+def test_split_merge_round_trip_is_exact(op):
+    assert torch.allclose(op.inverse(*op(X)), X, atol=1e-5)
+
+
+def test_circular_synthesis_is_the_adjoint_of_analysis():
+    kernel = torch.randn(8, 1, 4, 4)
+    x, f = torch.randn(2, 2, 16, 16), torch.randn(2, 8 * 2, 16, 16)
+    lhs = (circular_analysis(x, kernel.repeat(2, 1, 1, 1), 2, dilation=2) * f).sum()
+    rhs = (x * circular_synthesis(f, kernel.repeat(2, 1, 1, 1), 2, dilation=2)).sum()
+    assert lhs.item() == pytest.approx(rhs.item(), rel=1e-4)

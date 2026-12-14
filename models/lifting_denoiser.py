@@ -7,7 +7,7 @@ from models.winnet.splitmerge import (
     DCTSplitMerge, 
     StationaryHaarSplitMerge,
     MultiScaleStationaryHaar,
-    LearnableHaarSplitMerge,
+    CayleySplitMerge,
 )
 from models.winnet.lifting import FixedAnalyticLiftingPair, RevNetLiftingPair, PredictUpdateLiftingPair
 from models.winnet.clista_denoise import CLISTADenoise
@@ -46,6 +46,7 @@ class LiftingDenoiser(nn.Module):
         dct_patch_size: int | None = None, 
         num_haar_scales: int | None = None,
         num_learnable_filters: int | None = None,
+        learnable_patch_size: int = 2,
         **detail_denoiser_kwargs,
     ) -> None:
         super().__init__()
@@ -121,11 +122,12 @@ class LiftingDenoiser(nn.Module):
 
         elif self.split_merge_type == "learnable":
             if self.num_learnable_filters is None:
-                self.num_learnable_filters = 4
-                
-            self.split_merge = LearnableHaarSplitMerge(
+                self.num_learnable_filters = learnable_patch_size**2
+
+            self.split_merge = CayleySplitMerge(
                 in_channels=self.in_channels,
                 coarse_to_in_ch_ratio=self.coarse_to_in_ch_ratio,
+                patch_size=learnable_patch_size,
                 num_filters=self.num_learnable_filters,
             )
             total_channels = self.num_learnable_filters * self.in_channels

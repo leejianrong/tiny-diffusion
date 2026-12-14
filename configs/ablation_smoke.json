@@ -8,7 +8,7 @@
     "train": {
       "dataset": "FashionMNIST", "n_train": 128, "n_val": 64, "epochs": 1, "batch_size": 32,
       "lr": 0.0001,
-      "loss_weights": {"splitmerge_orthogonal_weight": null, "spectral_norm_weight": null}
+      "loss_weights": {"spectral_norm_weight": null}
     }
   },
   "grid": {"model.lifting_type": ["revnet", "fixed"]},
