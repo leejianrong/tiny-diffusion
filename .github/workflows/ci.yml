@@ -14,7 +14,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv run --frozen --no-install-project --only-group dev ruff check .
+      - run: uv run --frozen --only-group dev ruff check .
   test:
     runs-on: ubuntu-latest
     steps:
