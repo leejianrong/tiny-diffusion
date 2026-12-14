@@ -39,12 +39,23 @@ Options: `split_merge_type` in `haar | haar_redundant | dct | learnable`,
 `lifting_type` in `revnet | soft_threshold | fixed`, `detail_denoiser` in `clista | unet`.
 See `models/lifting_denoiser.py` for the rest.
 
-For full training runs see the notebooks in `notebooks/` (outputs are stripped; figures are in
-`docs/figures/`). A train/eval CLI with configs is planned.
+Train from a JSON config (sections `LiftingDenoiser`, `GaussianDiffusion`, `Trainer`):
+
+```bash
+uv run --extra cpu python scripts/export_fashion_mnist.py data/fashion_mnist
+uv run --extra cpu python train.py configs/fashion_mnist_haar_redundant.json --seed 0
+# CPU smoke run (2 steps) on any folder of at least 100 images:
+uv run --extra cpu python train.py configs/smoke.json --set Trainer.folder=data/fashion_mnist
+```
+
+`configs/fashion_mnist_haar_redundant.json` is the notebook setup (100k steps with FID); it needs a
+GPU in practice. The notebooks in `notebooks/` hold the original experiments (outputs stripped;
+figures in `docs/figures/`).
 
 ## Layout
 
 - `models/`: `LiftingDenoiser`, wavelet/lifting/CLISTA blocks (`winnet/`), UNet
+- `train.py`, `configs/`: train from a JSON config
 - `denoising/`: noisy-image dataset, training loop, losses, PSNR/SSIM
 - `diffusion/`: vendored DDPM from lucidrains, see `diffusion/UPSTREAM.md`
 - `notebooks/`: experiments and report figures

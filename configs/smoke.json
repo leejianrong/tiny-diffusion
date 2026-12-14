@@ -1,0 +1,13 @@
+{
+  "LiftingDenoiser": {
+    "input_channels": 1, "hidden_channels": 8, "num_lifting_steps": 1,
+    "lifting_type": "revnet", "detail_denoiser": "clista", "split_merge_type": "haar",
+    "latent_channels": 9
+  },
+  "GaussianDiffusion": {"image_size": 32, "timesteps": 20, "sampling_timesteps": 5, "objective": "pred_x0"},
+  "Trainer": {
+    "folder": "data/images", "results_folder": "results/smoke", "train_batch_size": 16,
+    "train_num_steps": 2, "save_and_sample_every": 2, "num_samples": 4,
+    "calculate_fid": false, "amp": false, "convert_image_to": "L"
+  }
+}
