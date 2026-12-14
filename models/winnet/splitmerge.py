@@ -13,12 +13,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from .haar_splitmerge import (
-    HaarSplitMerge, 
+    HaarSplitMerge,
     MultiScaleStationaryHaar,
     StationaryHaarSplitMerge,
-    LearnableHaarSplitMerge,
 )
-from .splitmerge_utils import match_spatial_dims
+from .splitmerge_utils import circular_analysis, circular_synthesis
 
 
 def _build_dct_filters(p: int, c: int, device=None, dtype=None):
@@ -42,27 +41,30 @@ def _build_dct_filters(p: int, c: int, device=None, dtype=None):
                         * math.cos(math.pi * (2 * x + 1) * u / (2 * p))
                         * math.cos(math.pi * (2 * y + 1) * v / (2 * p))
                     )
-                idx += 1
+            idx += 1
             if idx >= c:
                 break
-        # reshape to (c, 1, p, p)
-        return filters.unsqueeze(1)
+    return filters.unsqueeze(1)
 
 
 # Discrete Cosine Transform (DCT) ------------------------------------------------
 
 class DCTSplitMerge(nn.Module):
     """
-    Invertible splitting / merging block based on the 2D DCT frame.
+    Undecimated 2D DCT frame split / merge with perfect reconstruction.
+
+    The p**2 orthonormal DCT-II filters are scaled by 1/p, which makes the frame tight with
+    bound 1 under periodic boundaries; the synthesis is the exact adjoint of the analysis.
+    Perfect reconstruction needs all p**2 filters, so `out_channels < p**2` gives a lossy split.
 
     Args
     ----
     patch_size : int
         Spatial size p of the square DCT filters.
-    out_channels : int
-        Number of analysis channels `c` (must be <= p**2)
+    out_channels : int, optional
+        Number of analysis channels c (default p**2, must be <= p**2).
     coarse_to_in_ch_ratio : int, optional
-        Number of channels returned as the coarse part `h`.
+        Number of channels returned as the coarse part `h` (per input channel).
     in_channels : int, optional
         Number of channels in the input image (default 1).
     """
@@ -76,14 +78,9 @@ class DCTSplitMerge(nn.Module):
     ):
         super().__init__()
         if out_channels is None:
-            # by default, assign out_channels = p^2
-            out_channels = patch_size ** 2
-            
-        if out_channels > patch_size ** 2:
-            raise ValueError(
-                f"out_channels (={out_channels}) cannot exceed p^2 (= {patch_size**2})."
-            )
-            
+            out_channels = patch_size**2
+        if out_channels > patch_size**2:
+            raise ValueError(f"out_channels (={out_channels}) cannot exceed p^2 (= {patch_size**2}).")
         if coarse_to_in_ch_ratio > out_channels:
             raise ValueError("coarse_to_in_ch_ratio must be less than out_channels.")
         self.p = patch_size
@@ -91,174 +88,84 @@ class DCTSplitMerge(nn.Module):
         self.h = coarse_to_in_ch_ratio
         self.in_ch = in_channels
 
-        # build analysis filters once, register as buffer (not a parameter)
-        dct_filters = _build_dct_filters(self.p, self.c)
-        if in_channels > 1: # replicate for grouped conv
-            dct_filters = dct_filters.repeat(in_channels, 1, 1, 1)
-        self.register_buffer("analysis_filters", dct_filters)
-
-        # synthesis filters are identical for a tight/orthonormal frame
-        # conv_transpose2d expects (in_channels, out_channels/groups, p, p)
-        # which is exactly analysis_filters' shape.
-        self.pad = (self.p - 1) // 2 # SAME padding when p is odd
+        dct_filters = _build_dct_filters(self.p, self.c) / self.p
+        self.register_buffer("analysis_filters", dct_filters.repeat(in_channels, 1, 1, 1))
 
     def forward(self, x):
-        """
-        Split x into x_coarse, x_detail.
-
-        Parameters
-        ----------
-        x: Tensor, shape (B, in_ch, H, W)
-
-        Returns
-        -------
-        x_coarse: Tensor, shape (B, h, H, W)    (if in_channels == 1)
-        x_detail: Tensor, shape (B, c-h, H, W)
-        For in_channels > 1, the channel dimension is grouped per input channel.
-        """
+        """Returns coarse (B, h*C, H, W) and detail (B, (c-h)*C, H, W), grouped per input channel."""
         B, C, H, W = x.shape
         if C != self.in_ch:
             raise ValueError(f"Expected {self.in_ch} input channels, got {C}.")
-        f = F.conv2d(
-            x, 
-            self.analysis_filters,
-            padding=self.pad,
-            stride=1,
-            groups=self.in_ch,
-        )
-        x_coarse = f[:, : self.h * C, :, :]
-        x_detail = f[:, self.h * C :, :, :]
-
-        x_coarse = match_spatial_dims(x_coarse, x)
-        x_detail = match_spatial_dims(x_detail, x)
-        
-        return x_coarse, x_detail
+        f = circular_analysis(x, self.analysis_filters, self.in_ch)
+        return f[:, : self.h * C], f[:, self.h * C :]
 
     def inverse(self, x_coarse, x_detail):
-        """
-        Reconstruct the original tensor from (x_coarse, x_detail).
-
-        Returns 
-        -------
-        x_reconstructed: Tensor, shape (B, in_channels, H, W)
-        """
         f_hat = torch.cat([x_coarse, x_detail], dim=1)
-        # conv_transpose2d with the same filters (tight frame) gives identity
-        x_rec = F.conv_transpose2d(
-            f_hat,
-            self.analysis_filters,
-            padding=self.pad,
-            stride=1,
-            groups=self.in_ch,
-        )
-        x_rec = match_spatial_dims(x_rec, x_coarse)
-        return x_rec
+        return circular_synthesis(f_hat, self.analysis_filters, self.in_ch)
 
 
 # Learnable (Cayley) ---------------------------------------------------------
 
 class CayleySplitMerge(nn.Module):
     """
-    Trainable, orthonormal split / merge via a Cayley-parametrised matrix.
+    Learnable tight-frame split / merge (WINNet eq. 6): a c x c orthogonal matrix from the Cayley
+    transform of a skew-symmetric matrix, whose first p**2 columns give c filters of size p x p.
+
+    Orthonormal columns make the frame tight with bound 1, so perfect reconstruction holds for
+    every value of the parameters. The matrix is initialised at the DCT basis (p**2 filters,
+    the rest zero), i.e. training starts from the undecimated DCT/Haar split.
 
     Parameters
     ----------
-    in_channels     : int, optional
-        Colour planes of the input image (1 = gray, 3 = RGB, …). Default: 1.
-    coarse_to_in_ch_ratio : int, optional
-        How many low-frequency channels are exposed as the 'coarse' part.
-        Must satisfy 1 ≤ coarse_to_in_ch_ratio < p**2.  Default: 1.
-    patch_size      : int
-        Spatial size `p` of each square kernel.
-    
+    in_channels : int
+        Colour planes of the input image.
+    coarse_to_in_ch_ratio : int
+        Number of channels exposed as the coarse part (per input channel), in [1, c - 1].
+    patch_size : int
+        Spatial size p of each square kernel.
+    num_filters : int, optional
+        Number of filters c per input channel, at least p**2 (default p**2).
     """
 
     def __init__(
-        self, 
+        self,
         in_channels: int = 1,
         coarse_to_in_ch_ratio: int = 1,
-        patch_size: int = 4, 
+        patch_size: int = 2,
+        num_filters: int | None = None,
         **kwargs,
     ):
         super().__init__()
-        self.p  = patch_size
-        self.d  = patch_size ** 2                # transform dimension
-        self.h  = coarse_to_in_ch_ratio
-        self.C  = in_channels
-        if not (1 <= self.h < self.d):
-            raise ValueError("coarse_to_in_ch_ratio must be in [1, p²-1].")
+        self.p = patch_size
+        self.c = num_filters or patch_size**2
+        self.h = coarse_to_in_ch_ratio
+        self.C = in_channels
+        if self.c < patch_size**2:
+            raise ValueError("num_filters must be at least patch_size**2.")
+        if not (1 <= self.h < self.c):
+            raise ValueError("coarse_to_in_ch_ratio must be in [1, num_filters - 1].")
 
-        # unconstrained parameters ⇒ learnable Θ  (initialised near zero)
-        self.theta = nn.Parameter(0.01 * torch.randn(self.d, self.d))
+        base = torch.eye(self.c)
+        base[: patch_size**2, : patch_size**2] = _build_dct_filters(patch_size, patch_size**2).flatten(1)
+        self.register_buffer("base", base)  # orthogonal c x c, rows 0..p**2-1 are the DCT filters
+        self.theta = nn.Parameter(torch.zeros(in_channels, self.c, self.c))
 
-        # SAME padding for stride 1 and odd patch_size
-        self.pad = (self.p - 1) // 2
+    def _kernels(self, dtype, device):
+        """(C*c, 1, p, p) filters; per input channel, K = cayley(theta) @ base, first p**2 columns."""
+        theta = self.theta.to(dtype=dtype, device=device)
+        skew = theta - theta.transpose(1, 2)
+        eye = torch.eye(self.c, dtype=dtype, device=device)
+        cayley = torch.linalg.solve(eye + skew, eye - skew)  # (C, c, c), orthogonal
+        k = (cayley @ self.base.to(dtype=dtype, device=device))[:, :, : self.p**2]
+        return (k / self.p).reshape(self.C * self.c, 1, self.p, self.p)
 
-    # ------------------------------------------------------------------
-    # helpers
-    # ------------------------------------------------------------------
-    def _cayley_kernel_bank(self, dtype, device):
-        """
-        Build the p² orthonormal kernels   shape (p², 1, p, p)
-        replicated `C` times if in_channels > 1.
-        """
-        θ     = self.theta.to(dtype=dtype, device=device)
-        A     = θ - θ.T                             # skew-symmetric
-        I     = torch.eye(self.d, dtype=dtype, device=device)
-        # (I + A)^{-1}(I - A)  -- solve is numerically stabler than inverse
-        K     = torch.linalg.solve(I + A, I - A)    # (p² × p²)
-        kernels = K.reshape(self.d, 1, self.p, self.p).contiguous()
-
-        if self.C > 1:
-            kernels = kernels.repeat(self.C, 1, 1, 1)   # grouped conv
-        return kernels
-
-    # ------------------------------------------------------------------
-    # forward  = analysis / split
-    # ------------------------------------------------------------------
     def forward(self, x):
-        """
-        Split `x` into `(x_coarse, x_detail)`.
-
-        Shapes
-        ------
-        x              : (B, C, H, W)
-        x_coarse       : (B, h*C, H, W)
-        x_detail       : (B, (p² - h)*C, H, W)
-        """
+        """Returns coarse (B, h*C, H, W) and detail (B, (c-h)*C, H, W)."""
         if x.shape[1] != self.C:
             raise ValueError(f"Expected {self.C} channels, got {x.shape[1]}.")
+        coeffs = circular_analysis(x, self._kernels(x.dtype, x.device), self.C)
+        return coeffs[:, : self.h * self.C], coeffs[:, self.h * self.C :]
 
-        W = self._cayley_kernel_bank(x.dtype, x.device)
-        coeffs = F.conv2d(
-            x,
-            W,
-            padding=self.pad,
-            stride=1,
-            groups=self.C,
-        )
-        x_coarse, x_detail = coeffs[:, : self.h * self.C], coeffs[:, self.h * self.C :]
-        x_coarse = match_spatial_dims(x_coarse, x)
-        x_detail = match_spatial_dims(x_detail, x)
-        return x_coarse, x_detail
-
-    # ------------------------------------------------------------------
-    # inverse  = synthesis / merge
-    # ------------------------------------------------------------------
     def inverse(self, x_coarse, x_detail):
-        """
-        Reconstruct the input from `(x_coarse, x_detail)`.
-        """
-        W = self._cayley_kernel_bank(x_coarse.dtype, x_coarse.device)
         coeffs = torch.cat([x_coarse, x_detail], dim=1)
-        x_rec = F.conv_transpose2d(
-            coeffs,
-            W,
-            padding=self.pad,
-            stride=1,
-            groups=self.C,
-        )
-        x_rec = match_spatial_dims(x_rec, x_coarse)
-        return x_rec
-
-
+        return circular_synthesis(coeffs, self._kernels(coeffs.dtype, coeffs.device), self.C)

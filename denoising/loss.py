@@ -37,7 +37,6 @@ class LiftingDenoiserLoss(nn.Module):
     def __init__(
         self, 
         reconstruction_weight: float = 1.0, 
-        splitmerge_orthogonal_weight: float | None = 1e-4,
         clista_orthogonal_weight: float | None = 1e-4, 
         spectral_norm_weight: float | None = 1e-4,
     ):
@@ -48,7 +47,6 @@ class LiftingDenoiserLoss(nn.Module):
         """
         super().__init__()
         self.reconstruction_weight = reconstruction_weight
-        self.splitmerge_orthogonal_weight = splitmerge_orthogonal_weight
         self.clista_orthogonal_weight = clista_orthogonal_weight
         self.spectral_norm_weight = spectral_norm_weight
         self.mse_loss = nn.MSELoss()
@@ -86,15 +84,6 @@ class LiftingDenoiserLoss(nn.Module):
             except ValueError as e:
                 print(f"Warning: {e}")
             
-        if hasattr(model, "split_merge_type") and \
-            model.split_merge_type == "learnable" and \
-            is_valid_weight(self.splitmerge_orthogonal_weight):
-            
-            try:
-                custom_loss_components["splitmerge_orthogonal"] = model.split_merge.orthogonality_loss()
-            except ValueError as e:
-                print(f"Warning: {e}")
-            
         if hasattr(model, "lifting_steps") and \
             is_valid_weight(self.spectral_norm_weight):
             total_spectral_norm_loss = 0.0
@@ -109,7 +98,6 @@ class LiftingDenoiserLoss(nn.Module):
         # a term is skipped when it was not computed (wrong model type, or its ValueError above)
         for weight, name in (
             (self.clista_orthogonal_weight, "clista_orthogonal"),
-            (self.splitmerge_orthogonal_weight, "splitmerge_orthogonal"),
             (self.spectral_norm_weight, "lifting_spectral_norm"),
         ):
             if is_valid_weight(weight) and name in custom_loss_components:

@@ -9,7 +9,7 @@
       "dataset": "FashionMNIST", "n_train": 1500, "n_val": 500, "epochs": 3, "batch_size": 32,
       "lr": 0.001,
       "loss_weights": {
-        "splitmerge_orthogonal_weight": 0.001, "clista_orthogonal_weight": 0.001,
+        "clista_orthogonal_weight": 0.001,
         "spectral_norm_weight": 0.001
       }
     }

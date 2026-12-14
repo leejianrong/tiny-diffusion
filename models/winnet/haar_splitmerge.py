@@ -1,7 +1,6 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-from .splitmerge_utils import match_spatial_dims
+from .splitmerge_utils import circular_analysis, circular_synthesis
 
 class HaarSplitMerge(nn.Module):
     """
@@ -106,7 +105,6 @@ class StationaryHaarSplitMerge(nn.Module):
         if in_channels > 1:
             filt = filt.repeat(in_channels, 1, 1, 1)    # grouped
         self.register_buffer("analysis_filters", filt)
-        self.pad = 1  # SAME padding for 2×2 filters
 
     # ---------- analysis ----------
     def forward(self, x):
@@ -122,30 +120,13 @@ class StationaryHaarSplitMerge(nn.Module):
         B, C, H, W = x.shape
         if C != self.in_ch:
             raise ValueError(f"Expected {self.in_ch} channels, got {C}.")
-        coeffs = F.conv2d(
-            x,
-            self.analysis_filters,
-            padding=self.pad,
-            stride=1,
-            groups=self.in_ch,
-        )
-        x_coarse, x_detail = coeffs[:, : self.h * C], coeffs[:, self.h * C :]
-        x_coarse = match_spatial_dims(x_coarse, x)
-        x_detail = match_spatial_dims(x_detail, x)
-        return x_coarse, x_detail
+        coeffs = circular_analysis(x, self.analysis_filters, self.in_ch)
+        return coeffs[:, : self.h * C], coeffs[:, self.h * C :]
 
     # ---------- synthesis ----------
     def inverse(self, x_coarse, x_detail):
         coeffs = torch.cat([x_coarse, x_detail], dim=1)
-        x_rec = F.conv_transpose2d(
-            coeffs,
-            self.analysis_filters,
-            padding=self.pad,
-            stride=1,
-            groups=self.in_ch,
-        )
-        x_rec = match_spatial_dims(x_rec, x_coarse)
-        return x_rec
+        return circular_synthesis(coeffs, self.analysis_filters, self.in_ch)
 
 
 class MultiScaleStationaryHaar(nn.Module):
@@ -164,7 +145,6 @@ class MultiScaleStationaryHaar(nn.Module):
         base = _haar_filters()
         self.register_buffer("base_filters",
                              base.repeat(in_channels, 1, 1, 1))  # (4C,1,2,2)
-        self.pad = 1   # base padding for 2×2 filters
 
     # ------------ analysis -------------------------------------------------
     def forward(self, x):
@@ -202,132 +182,11 @@ class MultiScaleStationaryHaar(nn.Module):
 
     # ------------ helpers --------------------------------------------------
     def _analysis_once(self, x, dilation):
-        y = F.conv2d(
-            x, self.base_filters,
-            padding=self.pad * dilation,
-            dilation=dilation,
-            groups=self.in_ch,
-        )
-        y = match_spatial_dims(y, x)                 # keep size
+        y = circular_analysis(x, self.base_filters, self.in_ch, dilation)
         C = self.in_ch
         return torch.split(y, C, dim=1)      # LL,LH,HL,HH
 
     def _synthesis_once(self, LL, LH, HL, HH, dilation):
         
         coeffs = torch.cat([LL, LH, HL, HH], dim=1)
-        y = F.conv_transpose2d(
-            coeffs, self.base_filters,
-            padding=self.pad * dilation,
-            dilation=dilation,
-            groups=self.in_ch,
-        )
-        y = match_spatial_dims(y, LL)                # keep size
-        return y
-
-
-class LearnableHaarSplitMerge(nn.Module):
-    """
-    Learnable over-complete split / merge layer.
-
-    Parameters
-    ----------
-    in_channels : int
-        # image channels (1=gray, 3=RGB, …).
-    num_filters : int
-        # analysis filters **per input channel** (≥4).
-    coarse_to_in_ch_ratio : int
-        How many of the num_filters filters should be treated as "coarse".
-        If you want only the first Haar LL as coarse, set coarse_to_in_ch_ratio=1.
-    kernel_size : int
-        Either 2 (Haar‐compatible) or 3,5,… (learned filters can be larger).
-    """
-    def __init__(
-        self,     
-        in_channels: int = 1,
-        num_filters: int = 16,
-        coarse_to_in_ch_ratio: int = 4,
-        kernel_size: int = 2
-    ):
-        super().__init__()
-        assert num_filters >= 4, "need at least the 4 Haar kernels"
-        assert 1 <= coarse_to_in_ch_ratio <= num_filters, "coarse_to_in_ch_ratio must be ≤ num_filters"
-
-        self.in_ch = in_channels
-        self.num_filters = num_filters
-        self.coarse_to_in_ch_ratio = coarse_to_in_ch_ratio
-        self.pad = kernel_size // 2            # SAME padding
-
-        # -------- analysis ------------------------------------------------
-        self.analysis = nn.Conv2d(in_channels, num_filters * in_channels,
-                                  kernel_size=kernel_size,
-                                  padding=self.pad,
-                                  stride=1,
-                                  groups=in_channels,
-                                  bias=False)
-
-        # -------- initialise weights --------------------------------------
-        with torch.no_grad():
-            W = self.analysis.weight.data             # (num_filters*Cin,1,k,k)
-
-            # 1. put Haar in the first 4 filters of EVERY group
-            haar = _haar_filters(dtype=W.dtype, device=W.device)          # (4,1,2,2)
-            if kernel_size == 2:
-                for g in range(in_channels):
-                    W[g*num_filters + 0 : g*num_filters + 4].copy_(haar)
-
-            # 2. random orthogonal-ish init for the rest
-            if num_filters > 4:
-                rest = W.view(in_channels, num_filters, -1)[:, 4:]   # (Cin,num_filters-4, k*k)
-                nn.init.orthogonal_(rest)                            # per input ch.
-
-        # -------- tie synthesis to analysis (transpose) -------------------
-        self.synthesis = nn.ConvTranspose2d(num_filters * in_channels, in_channels,
-                                            kernel_size=kernel_size,
-                                            padding=self.pad,
-                                            stride=1,
-                                            groups=in_channels,
-                                            bias=False)
-        # weight tying
-        self.synthesis.weight = self.analysis.weight
-
-    # ------------------------------------------------------------------ #
-    #  forward / inverse                                                 #
-    # ------------------------------------------------------------------ #
-    def forward(self, x):
-        """
-        Returns
-        -------
-        x_coarse : (B, in_ch * coarse_to_in_ch_ratio, H, W)
-        x_detail : (B, in_ch * (num_filters - coarse_to_in_ch_ratio), H, W)
-        """
-        B, C, H, W = x.shape
-        if C != self.in_ch:
-            raise ValueError(f"expected {self.in_ch} channels, got {C}")
-
-        coeffs = self.analysis(x)  # (B, num_filters*Cin, H, W)
-        coeffs = match_spatial_dims(coeffs, x)
-        x_coarse = coeffs[:, : self.in_ch * self.coarse_to_in_ch_ratio]
-        x_detail = coeffs[:, self.in_ch * self.coarse_to_in_ch_ratio :]
-        
-        return x_coarse, x_detail
-
-    def inverse(self, x_coarse, x_detail):
-        coeffs = torch.cat([x_coarse, x_detail], dim=1)
-        x_rec = self.synthesis(coeffs)
-        x_rec = match_spatial_dims(x_rec, x_coarse)
-        return x_rec
-
-    # ------------------------------------------------------------------ #
-    #  optional regulariser for orthogonality (add to loss)              #
-    # ------------------------------------------------------------------ #
-    def orthogonality_loss(self):
-        """
-        L2 penalty ‖ W Wᵀ – I ‖₂  per input channel.
-        Call it in your training loop and add to total loss.
-        """
-        W = self.analysis.weight                                   # (num_filters*Cin,1,k,k)
-        Cin, num_filters = self.in_ch, self.num_filters
-        W = W.view(Cin, num_filters, -1)                                     # (Cin, num_filters, k*k)
-        G = torch.matmul(W, W.transpose(2, 1))                     # (Cin, num_filters, num_filters)
-        I = torch.eye(num_filters, device=W.device, dtype=W.dtype).expand_as(G)
-        return F.mse_loss(G, I)
+        return circular_synthesis(coeffs, self.base_filters, self.in_ch, dilation)
