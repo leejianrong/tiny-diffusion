@@ -55,6 +55,11 @@ Ablations (CPU, small Fashion-MNIST subset): `train_denoiser.py` trains a plain 
 `ablate.py configs/ablation_smoke.json --out runs/abl` runs a config grid x seeds, evaluates each
 run and appends to one `results.csv` (finished runs are skipped on re-run).
 
+WINNet (paper reproduction, grayscale denoising on BSD400 patches, PSNR on Set12/BSD68):
+`sh scripts/fetch_denoise_data.sh` then
+`uv run --extra cpu python train_winnet.py --out runs/winnet --sigma 25 --steps 2000`
+(`--model dncnn` for the baseline). See `docs/winnet-reproduction.md`.
+
 `configs/fashion_mnist_haar_redundant.json` is the notebook setup (100k steps with FID); it needs a
 GPU in practice. The notebooks in `notebooks/` hold the original experiments (outputs stripped;
 figures in `docs/figures/`).

@@ -1,0 +1,61 @@
+# WINNet reproduction: CPU-scale results and GPU plan
+
+Status: **the paper's numbers are not reproduced.** What exists is a faithful model, a training
+and evaluation pipeline, and a CPU-scale comparison that is far too short to say anything about
+the paper's claims. Source paper: `docs/papers/winnet.md`.
+
+## What was verified
+
+- `models/winnet/winnet.py` matches the paper's size: 173,440 parameters at 1 scale and 346,880
+  at 2 scales (paper: 173k, 347k), with bias-free SepConvs, `M = 4`, `J = 4`, 32 channels, `q = 5`,
+  CLISTA 64 channels and `T = 3`. The backward pass inverts the forward pass to about 1e-6 when
+  CLISTA is bypassed (tests/test_winnet.py).
+- The evaluation pipeline is consistent: an identity denoiser scores the expected noisy-input
+  PSNR (20.17 dB at sigma = 25, tests/test_train_winnet.py). Not cross-checked against a published
+  baseline on the same noise draw (a BM3D check was not run).
+
+## CPU-scale experiment
+
+Protocol (`train_winnet.py`): BSD400 patches 40x40, images in [0, 255], Gaussian noise sigma = 25
+(non-blind), loss eq. 19 plus 10 x orthogonal loss, Adam 1e-3 dropping to 1e-4 at 60% of the steps,
+batch 16, seed 0. Test: mean PSNR on full Set12 (12 images) and BSD68 (68 images), fixed-seed noise.
+One run per row, no repeated seeds.
+
+| Model | Params | Steps (x16 patches) | Set12 PSNR | BSD68 PSNR | Train speed (patches/s, shared CPU) |
+|---|---|---|---|---|---|
+| noisy input | - | - | 20.18 | 20.17 | - |
+| DnCNN 8 layers x 32 ch | 56,289 | 800 | 29.13 | 28.34 | ~50-60 |
+| DnCNN 8 layers x 32 ch | 56,289 | 2000 | 29.39 | 28.51 | ~30-40 |
+| WINNet small (M=2, J=2, 16 ch, CLISTA 32 ch) | 28,800 | 800 | 26.66 | 26.40 | ~9-13 |
+| *Paper, full-size WINNet 1-scale (173k)* | 173k | 1.15e7 patches | 29.22 (BSD68) | | |
+| *Paper, DnCNN-S (556k)* | 556k | | 29.20 (BSD68) | | |
+
+Paper values are from Table I of the paper (BSD68, sigma = 25; Set12: WINNet 1-scale 30.43).
+
+**Reading.** At this tiny budget (12.8k patches, about 0.1% of the paper's 1.15e7) the small DnCNN
+is about 2.7-3 dB ahead of the small WINNet at equal steps, and WINNet is 5x slower per patch on
+CPU. This does not contradict the paper: the models, budget and training length are all far from
+the paper's, and the WINNet here is a quarter of the paper's size. It also does not support it.
+
+Possible reasons the WINNet lags (hypotheses, not tested): much slower early convergence of a deep
+invertible stack with thresholds initialised near zero; the `lambda_2 = 10` orthogonal term weighed
+against a loss in [0, 255] units; no spectral-norm loss or learning-rate warm-up; the PUNet details
+the paper does not state (Conv_i/Conv_o sizes, bias use) chosen by us.
+
+Not implemented: the spectral-norm loss (eq. 15), NENet (blind denoising), the 2-scale model
+training, blind training. The BSD400 images in `data/` come from public GitHub repos
+(`scripts/fetch_denoise_data.sh`) and are not committed.
+
+## GPU plan (not approved, no spend)
+
+Estimated from FLOPs, not measured on a GPU. One 1-scale WINNet is about 224k multiply-adds per
+pixel, so a 40x40 patch costs about 2.2 GFLOP forward + backward, and the paper's 1.15e7 patch
+iterations are about 2.5e16 FLOP per model. At 1.5-3 TFLOPs effective (small channel counts and
+depthwise convolutions run far below peak) that is roughly 2-5 hours per 1-scale model, double for
+2 scales. The paper's full set (3 noise levels x 1 and 2 scales, plus a blind model) is about
+20-50 GPU-hours, roughly $10-50 at $0.5-1 per hour.
+
+Proposed first step, cap $15: the 1-scale model at sigma = 25 and a DnCNN-S baseline under the
+identical protocol, target BSD68 about 29.2 dB (paper: 29.22). Measure real GPU throughput in the
+first minutes and stop if the estimate is off by more than 2x. Nothing further without a new
+approval.
