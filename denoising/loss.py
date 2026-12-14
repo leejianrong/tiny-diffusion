@@ -88,7 +88,7 @@ class LiftingDenoiserLoss(nn.Module):
             
         if hasattr(model, "split_merge_type") and \
             model.split_merge_type == "learnable" and \
-            is_valid_weight(self.spectral_norm_weight):
+            is_valid_weight(self.splitmerge_orthogonal_weight):
             
             try:
                 custom_loss_components["splitmerge_orthogonal"] = model.split_merge.orthogonality_loss()
@@ -106,15 +106,15 @@ class LiftingDenoiserLoss(nn.Module):
         # get weights sum of losses
         total_loss = self.reconstruction_weight * reconstruction_loss
         
-        if is_valid_weight(self.clista_orthogonal_weight):
-            total_loss += self.clista_orthogonal_weight * custom_loss_components["clista_orthogonal"]
-            
-        if is_valid_weight(self.splitmerge_orthogonal_weight):
-            total_loss += self.splitmerge_orthogonal_weight * custom_loss_components["splitmerge_orthogonal"]
+        # a term is skipped when it was not computed (wrong model type, or its ValueError above)
+        for weight, name in (
+            (self.clista_orthogonal_weight, "clista_orthogonal"),
+            (self.splitmerge_orthogonal_weight, "splitmerge_orthogonal"),
+            (self.spectral_norm_weight, "lifting_spectral_norm"),
+        ):
+            if is_valid_weight(weight) and name in custom_loss_components:
+                total_loss += weight * custom_loss_components[name]
 
-        if is_valid_weight(self.spectral_norm_weight):
-            total_loss += self.spectral_norm_weight * custom_loss_components["lifting_spectral_norm"]
-        
         # return loss components for monitoring
         for name, val in custom_loss_components.items():
             custom_loss_components[name] = val.item() if isinstance(val, Tensor) else val

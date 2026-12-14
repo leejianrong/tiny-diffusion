@@ -71,21 +71,14 @@ def test_revnet_lifting_is_invertible():
     assert torch.allclose(d2, detail, atol=1e-4)
 
 
-def test_loss_returns_scalar_and_components():
-    # the default splitmerge term KeyErrors unless the split-merge is learnable, so it is
-    # disabled here; the clista orthogonality term needs latent_channels == detail_channels (9 for haar)
-    model = LiftingDenoiser(
-        lifting_type="revnet",
-        hidden_channels=8,
-        num_lifting_steps=1,
-        detail_denoiser="clista",
-        latent_channels=9,
-    )
-    loss, components = LiftingDenoiserLoss(splitmerge_orthogonal_weight=None)(
-        model(X, SIGMA), X, model
-    )
+@pytest.mark.parametrize("split_merge", ["haar", "learnable"])
+def test_default_loss_runs_for_every_split_merge(split_merge):
+    # latent_channels=8 != detail_channels, so the clista term is skipped with a warning
+    model = _make(split_merge, {}, "revnet")
+    loss, components = LiftingDenoiserLoss()(model(X, SIGMA), X, model)
     assert loss.ndim == 0 and torch.isfinite(loss)
-    assert isinstance(components, dict)
+    assert "reconstruction_loss" in components
+
 
 
 @pytest.mark.xfail(
