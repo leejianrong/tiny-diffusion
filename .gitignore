@@ -8,3 +8,4 @@ data/
 *.ckpt
 results/
 .env
+runs/
