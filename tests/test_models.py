@@ -41,7 +41,9 @@ def _make(split_merge, kwargs, lifting):
 @pytest.mark.parametrize("split_merge,kwargs", SPLIT_MERGE)
 def test_lifting_denoiser_preserves_shape(split_merge, kwargs, lifting):
     if split_merge == "dct" and lifting == "fixed":
-        pytest.xfail("fixed lifting assumes 9 detail channels; dct gives 45")
+        with pytest.raises(ValueError, match="hardwired"):
+            _make(split_merge, kwargs, lifting)
+        return
     assert _make(split_merge, kwargs, lifting)(X, SIGMA).shape == X.shape
 
 
