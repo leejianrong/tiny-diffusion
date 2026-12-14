@@ -5,7 +5,13 @@ torch = pytest.importorskip("torch")
 from denoising.loss import LiftingDenoiserLoss
 from models.lifting_denoiser import LiftingDenoiser
 from models.winnet.lifting import RevNetLiftingPair
-from models.winnet.splitmerge import DCTSplitMerge, HaarSplitMerge
+from models.winnet.splitmerge import (
+    DCTSplitMerge,
+    HaarSplitMerge,
+    LearnableHaarSplitMerge,
+    MultiScaleStationaryHaar,
+    StationaryHaarSplitMerge,
+)
 
 X = torch.randn(2, 3, 32, 32)
 SIGMA = torch.rand(2)
@@ -47,8 +53,7 @@ def test_haar_split_merge_is_invertible():
 
 @pytest.mark.xfail(
     strict=True,
-    reason="DCT inverse(split(x)) returns ~p*x (3x for p=3, 5x for p=5) and is "
-    "misaligned for even p: the frame is not scaled to be an identity round trip",
+    reason="DCT inverse(split(x)) returns p*x for odd p; see docs/splitmerge-invertibility.md",
 )
 def test_dct_split_merge_is_invertible():
     op = DCTSplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, patch_size=3)
@@ -79,3 +84,21 @@ def test_loss_returns_scalar_and_components():
     )
     assert loss.ndim == 0 and torch.isfinite(loss)
     assert isinstance(components, dict)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="2x2 filters with padding=1 give 33x33 maps that are bilinearly resized to 32x32, "
+    "so the round trip is lossy; see docs/splitmerge-invertibility.md",
+)
+@pytest.mark.parametrize(
+    "op",
+    [
+        StationaryHaarSplitMerge(in_channels=3),
+        MultiScaleStationaryHaar(num_scales=2, coarse_to_in_ch_ratio=3, in_channels=3),
+        LearnableHaarSplitMerge(in_channels=3, coarse_to_in_ch_ratio=1, num_filters=4),
+    ],
+    ids=["stationary_haar", "multiscale_haar", "learnable_haar"],
+)
+def test_redundant_haar_split_merge_is_invertible(op):
+    assert torch.allclose(op.inverse(*op(X)), X, atol=1e-4)
