@@ -15,6 +15,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv run --frozen --only-group dev ruff check .
+      - run: uvx nbstripout --verify notebooks/*.ipynb
   test:
     runs-on: ubuntu-latest
     steps:
