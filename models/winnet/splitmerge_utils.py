@@ -1,4 +1,3 @@
-import torch
 import torch.nn.functional as F
 
 def match_spatial_dims(x, x_desired):
@@ -34,7 +33,7 @@ def orthonormalize_groupwise(w):
     Enforce (approximate) orthonormality inside every 'groups' block.
     w : (out_ch, 1, kH, kW) where out_ch = groups * K
     """
-    groups, K, kH, kW = w.shape[0] // w.groups, w.shape[0] // w.groups, *w.shape[2:]
+    groups, K, _kH, _kW = w.shape[0] // w.groups, w.shape[0] // w.groups, *w.shape[2:]
     w_reshaped = w.view(groups, K, -1)                       # (G, K, kH*kW)
     # Gram–Schmidt lite: normalise each vector
     w_reshaped = F.normalize(w_reshaped, dim=2)

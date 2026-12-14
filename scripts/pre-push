@@ -1,0 +1,6 @@
+#!/bin/sh
+# Mirrors the CI jobs. Install: ln -sf ../../scripts/pre-push .git/hooks/pre-push
+# Skip once with: git push --no-verify
+set -e
+uv run --extra cpu ruff check .
+uv run --extra cpu pytest -q

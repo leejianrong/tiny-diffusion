@@ -14,7 +14,6 @@ External dependencies expected on the Python path:
 
 from typing import Tuple
 
-import torch
 from torch import Tensor, nn
 
 from winnet.splitmerge import DCTSplitMerge, CayleySplitMerge

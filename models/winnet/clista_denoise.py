@@ -3,7 +3,6 @@ The CLISTADenoise block consists of an analysis convolution (A), a stack of shar
 ``SoftThresholdActivation`` non-linearities, and a synthesis convolution (S).
 """
 
-from typing import List
 
 import torch
 import torch.nn.functional as F
