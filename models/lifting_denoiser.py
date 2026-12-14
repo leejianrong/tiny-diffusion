@@ -159,6 +159,11 @@ class LiftingDenoiser(nn.Module):
                 ) for _ in range(num_lifting_steps)
             ])
         elif lifting_type == "fixed": # use fixed lifting pair
+            if (self.coarse_channels, self.detail_channels) != (3, 9):
+                raise ValueError(
+                    "lifting_type='fixed' is hardwired to 3 coarse and 9 detail channels, got "
+                    f"{self.coarse_channels} and {self.detail_channels}."
+                )
             self.lifting_steps = nn.ModuleList([
                 FixedAnalyticLiftingPair() for _ in range(num_lifting_steps)
             ])
