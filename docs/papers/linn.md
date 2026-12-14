@@ -43,6 +43,21 @@ With no operation between forward and backward the output equals the input. P-Ne
 are convolution layers with soft-thresholding non-linearities (`K` layers each, `f x f`
 kernels, `M` kernels per layer). Soft-thresholding: `S_lambda(a) = sgn(a) max(|a| - lambda, 0)`.
 
+## 2b. Diagram and shapes (redrawn; see Figs. 1-3 of the paper)
+
+```
+y (1 x m x n) --undecimated Haar--> coarse z_c (1 ch) + detail z_d (3 ch)
+   I = 4 times: z_d <- z_d - P_i(z_c);  z_c <- z_c + U_i(z_d)
+   z_d --denoising network--> g          (z_c untouched)
+   I times in reverse: z_c <- z_c - U_i(z_d);  z_d <- z_d + P_i(z_c)
+   inverse undecimated Haar --> x_hat
+```
+
+Per-network layers (Section II-B/C and III-A): P-Net `3 <- 1` channels (coarse to detail), U-Net
+`1 <- 3` (detail to coarse), each `K = 8` layers of `f x f = 3 x 3` convolution with `M = 16`
+kernels and soft-thresholding; LISTA denoiser with `T = 3` layers, `3 x 3` kernels and a final
+synthesis convolution. The wavelet is the undecimated Haar transform.
+
 ## 3. Denoising networks
 
 Detail denoising as an l1 problem:

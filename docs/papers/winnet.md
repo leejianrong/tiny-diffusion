@@ -254,6 +254,107 @@ noise level; Algorithm 1 uses `beta_0` in the numerator. Check the PDF before re
   it is below BF-CNN.
 - Fig. 10: NENet trained on sigma in [0, 55] still estimates noise accurately up to about 100.
 
+## Intuition (our paraphrase)
+
+- Wavelet denoising = transform, shrink small coefficients, invert. WINNet keeps that recipe but
+  makes the transform learned, redundant and non-linear while keeping it exactly invertible, so
+  the *only* lossy step is the shrinkage on the detail channels.
+- The lifting scheme is the template: "predict" the detail from the coarse part so the detail
+  becomes sparse (mostly noise plus a few edges), "update" the coarse part from the new detail so
+  it stays a good smooth version. Any predict/update functions keep the structure invertible
+  (eqs. 7-10), so they can be arbitrary CNNs (PUNets).
+- Training on noisy/clean pairs pushes the LINN to put the clean signal into few large
+  coefficients and the noise into many small ones, because the CLISTA shrinkage after it only
+  removes small values.
+- Thresholds are multiples of the noise level, so one network covers many noise levels; NENet
+  supplies the level when it is unknown.
+- Larger scales reuse the same machinery on the coarse channel with dilated filters, mimicking
+  the a trous (undecimated) wavelet transform: bigger receptive field, same redundancy.
+
+## Diagrams (redrawn; see Figs. 2-4, 6, 7 of the paper)
+
+WINNet with `K = 2` scales (Fig. 2). The coarse channel of each scale feeds the next scale;
+the backward passes use the denoised detail and the untouched coarse channel of the deepest scale.
+
+```mermaid
+flowchart LR
+  y[noisy y] --> NE[NENet]
+  NE -. sigma_hat scales all thresholds .-> CL1 & CL2 & PU1 & PU2
+  y --> F1[LINN 1 forward: split + M lifting pairs]
+  F1 -- detail d1 --> CL1[CLISTA 1] --> d1h[denoised d1]
+  F1 -- coarse c1 --> F2[LINN 2 forward, dilation 2]
+  F2 -- detail d2 --> CL2[CLISTA 2] --> d2h[denoised d2]
+  F2 -- coarse c2 --> B2[LINN 2 backward]
+  d2h --> B2 --> B1[LINN 1 backward]
+  d1h --> B1 --> x[denoised image]
+  PU1[PUNets in LINN 1]:::note
+  PU2[PUNets in LINN 2]:::note
+  classDef note fill:#eee,stroke:#999
+```
+
+One LINN scale (Fig. 3), `M` lifting pairs between the splitting and merging operators:
+
+```
+forward:  y --S(K_s)--> (c_0, d_0)
+              d_m = d_{m-1} - P_m(c_{m-1})      m = 1..M    (predict)
+              c_m = c_{m-1} + U_m(d_m)                      (update)
+          --> (c_M, d_M)      c_M passes on; d_M goes to CLISTA
+
+backward: (c_M, d_hat_M)
+              c_{m-1} = c_m - U_m(d_m)          m = M..1
+              d_{m-1} = d_m + P_m(c_{m-1})
+          --> (c_0, d_hat_0) --M(K_m)--> y_hat (the scale's input, denoised)
+```
+
+CLISTA (Fig. 6), `T = 3`, `W_a`, `W_s` shared:
+
+```
+d --W_a--> g_0 --+--> (+) --T_lambda_1--> g_1 --+--> (+) --T_lambda_2--> g_2 ... g_T --W_s--> d_hat
+                 |     ^                        |     ^
+                 |     +-- W_a(d - W_s g_0) ----+     +-- W_a(d - W_s g_1)
+```
+
+NENet (Fig. 7): `image -> patches P (s^2 x N_p) -> SENet -> weights w (N_p) -> sigma_min(P diag(w) P^T) / sum(w) -> sigma_hat^2`.
+
+## Architecture, layer by layer (default configuration, Section VI-A)
+
+Shapes for a grayscale input `1 x H x W` (the paper trains on grayscale BSD images); `p = 4`,
+`c = 16`, `h = 1`, `M = 4`, `J = 4`.
+
+| Stage | Operation | In -> out channels | Notes |
+|---|---|---|---|
+| Split `S` | conv, `K_s in R^{16 x 1 x 4 x 4}`, stride 1 (undecimated), rows of a DCT matrix | 1 -> 16 | first channel = coarse `c` (1), remaining 15 = detail `d` |
+| Lifting pair `m = 1..4` | predict `P_m`: `d <- d - P_m(c)` | `P_m`: 1 -> 15 | PUNet, below |
+| | update `U_m`: `c <- c + U_m(d)` | `U_m`: 15 -> 1 | PUNet, below |
+| Denoise (CLISTA) | `g_0 = W_a d` | 15 -> 64 | `r = 3`, linear |
+| | 3 x (`g <- T_lambda_t(g + W_a(d - W_s g))`) | 64 -> 64 | `W_s`: 64 -> 15, `r = 3`, shared across the 3 layers; `lambda_t in R^64` per layer, Softplus >= 0, scaled by noise level |
+| | `d_hat = W_s g_T` | 64 -> 15 | |
+| Lifting inverse | `M` pairs in reverse | as above | same `P_m`, `U_m` weights (shared with forward) |
+| Merge `M` | transposed conv of `K_s` (`K_m = K_s^T`) | 16 -> 1 | exact inverse when the frame is tight |
+
+Scale `k > 1`: same stack applied to the 1-channel coarse output of scale `k-1`, with every
+convolution dilated by `2^(k-1)` (a trous). Each scale has its own `K_s`, PUNets and CLISTA
+(1-scale model about 173k parameters, 2-scale about 347k).
+
+**PUNet** (the same structure for every `P_m^k` and `U_m^k`, Fig. 4):
+
+```
+input -> Conv_i -> [ResBlock] x J -> Conv_o -> output
+ResBlock(x) = x + SepConv -> T_lambda -> SepConv -> T_lambda     (soft-threshold after each SepConv)
+SepConv     = depth-wise conv (q x q) -> 1x1 conv
+```
+
+- Feature width 32 channels, `q = 5` for the SepConv spatial size, `J = 4` residual blocks.
+- Not specified in the paper: kernel sizes of `Conv_i` / `Conv_o`, bias use, and where exactly the
+  soft-threshold sits relative to the skip addition (Fig. 4(b) shows both thresholds inside the
+  residual branch). Choose and document when implementing.
+- `lambda >= 0` through Softplus on each learned threshold; thresholds scale with the noise level
+  (Section V-B), as above.
+
+**NENet**: SENet = blocks of 1-D convolution + ReLU without bias, global average pooling, Sigmoid
+to a per-patch weight in `[0, 1]`; patch size `s` and block counts are not given in the notes
+we read. About 6x10^3 parameters.
+
 ## Notes for this repo (ours, not the paper's)
 
 - CLISTA (TDF-21, done): `models/winnet/clista_denoise.py` now follows eq. 14 (bias-free linear
