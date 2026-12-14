@@ -140,6 +140,10 @@ class CLISTADenoise(nn.Module):
         Ws = self.synthesis_conv.conv1.weight
 
         Ca, Cd, k, _ = Wa.shape  # Ca=latent_channels, Cd=detail_channels
+        if Ca != Cd:
+            raise ValueError(
+                f"orthogonality_loss needs latent_channels == detail_channels, got {Ca} and {Cd}"
+            )
         Wa_flat = Wa.view(Ca, -1)               #  Ca × (Cd·k²)
         Ws_flat = Ws.view(Cd, -1)               #  Cd × (Ca·k²)
 
