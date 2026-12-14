@@ -53,6 +53,7 @@ Evaluate a denoiser checkpoint (PSNR/SSIM/MSE at seven noise levels, CSV next to
 
 Ablations (CPU, small Fashion-MNIST subset): `train_denoiser.py` trains a plain denoiser and
 `ablate.py configs/ablation_smoke.json --out runs/abl` runs a config grid x seeds, evaluates each
+Results of the split-merge grid: `docs/ablation_splitmerge.md`.
 run and appends to one `results.csv` (finished runs are skipped on re-run).
 
 WINNet (paper reproduction, grayscale denoising on BSD400 patches, PSNR on Set12/BSD68):
