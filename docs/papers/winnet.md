@@ -256,13 +256,12 @@ noise level; Algorithm 1 uses `beta_0` in the numerator. Check the PDF before re
 
 ## Notes for this repo (ours, not the paper's)
 
-- Paper orthogonality (16) is on the *composite convolution* `W_s (x) W_a`, a
-  `(c-h) x (c-h) x (2r-1) x (2r-1)` tensor against a Kronecker delta. `denoising/loss.py` /
-  `models/winnet/clista_denoise.py` instead flatten the first-layer kernels to matrices and use
-  `S_flat @ A_flat^T`, which only type-checks when `latent_channels == detail_channels`
-  (this repo hit that in TDF-13).
-- Paper CLISTA shares `W_a`, `W_s` across the `T` layers and keeps per-layer thresholds; the
-  current implementation has not been checked against that (card TDF-21).
+- CLISTA (TDF-21, done): `models/winnet/clista_denoise.py` now follows eq. 14 (bias-free linear
+  `W_a`, `W_s` shared across `T` iterations, per-iteration thresholds scaled by the noise level)
+  and the orthogonality loss (16) is computed on the composite convolution against the Kronecker
+  delta. The earlier version used SiLU residual blocks as dictionaries and a flattened-matrix
+  orthogonality term that only type-checked for `latent_channels == detail_channels`. The loss is
+  a sum, as in the paper; weights in `denoising/loss.py` were chosen for the old mean-based term.
 - The paper's splitting kernel is a DCT tight frame with `p = 4`, `c = 16`, and the merge is the
   transpose. In this repo `DCTSplitMerge` round-trips with gain `p` for odd `p`
   (`docs/splitmerge-invertibility.md`): the paper's perfect-reconstruction claim needs the

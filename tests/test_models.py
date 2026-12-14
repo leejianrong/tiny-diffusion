@@ -73,7 +73,6 @@ def test_revnet_lifting_is_invertible():
 
 @pytest.mark.parametrize("split_merge", ["haar", "learnable"])
 def test_default_loss_runs_for_every_split_merge(split_merge):
-    # latent_channels=8 != detail_channels, so the clista term is skipped with a warning
     model = _make(split_merge, {}, "revnet")
     loss, components = LiftingDenoiserLoss()(model(X, SIGMA), X, model)
     assert loss.ndim == 0 and torch.isfinite(loss)
