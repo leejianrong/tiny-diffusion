@@ -27,6 +27,9 @@ One run per row, no repeated seeds.
 | DnCNN 8 layers x 32 ch | 56,289 | 800 | 29.13 | 28.34 | ~50-60 |
 | DnCNN 8 layers x 32 ch | 56,289 | 2000 | 29.39 | 28.51 | ~30-40 |
 | WINNet small (M=2, J=2, 16 ch, CLISTA 32 ch) | 28,800 | 800 | 26.66 | 26.40 | ~9-13 |
+| CLISTA only, no lifting (`--pairs 0`, 32 ch), seed 0 | 8,736 | 800 | 28.89 | 28.14 | ~360 |
+| CLISTA only, no lifting (`--pairs 0`, 32 ch), seed 1 | 8,736 | 800 | 28.84 | 28.12 | ~360 |
+| CLISTA only, no lifting (`--pairs 0`, 64 ch) | 17,472 | 800 | 28.99 | 28.22 | ~360 |
 | *Paper, full-size WINNet 1-scale (173k)* | 173k | 1.15e7 patches | 29.22 (BSD68) | | |
 | *Paper, DnCNN-S (556k)* | 556k | | 29.20 (BSD68) | | |
 
@@ -37,7 +40,22 @@ is about 2.7-3 dB ahead of the small WINNet at equal steps, and WINNet is 5x slo
 CPU. This does not contradict the paper: the models, budget and training length are all far from
 the paper's, and the WINNet here is a quarter of the paper's size. It also does not support it.
 
-Possible reasons the WINNet lags (hypotheses, not tested): much slower early convergence of a deep
+### CLISTA ablation
+
+Bypassing CLISTA is not a useful ablation: with the denoiser skipped the invertible network
+returns its input exactly (the test `test_backward_pass_inverts_forward_pass...`), so it scores
+the noisy PSNR whatever the PUNets learn. The informative variant is the opposite one: remove the
+lifting steps and keep CLISTA (`train_winnet.py --pairs 0`, i.e. a DCT split, CLISTA on the 15
+detail channels, merge). Same protocol and 800 steps:
+
+- That 8.7k-parameter model reaches 28.89 / 28.14 dB (Set12 / BSD68), 2.2 dB above the small WINNet
+  with lifting (26.66 / 26.40), within 0.25 dB of the 56k-parameter DnCNN (29.13 / 28.34), and
+  about 7x faster to train. A second seed gives 28.84 / 28.12; 64 CLISTA channels give 28.99 / 28.22.
+- So the CLISTA implementation does denoise. At this budget the PUNet lifting steps slow
+  convergence instead of helping. This does not contradict the paper (long training, 173k
+  parameters), but it is the first thing to examine in a GPU run.
+
+Possible reasons the WINNet with lifting lags (hypotheses, not tested): much slower early convergence of a deep
 invertible stack with thresholds initialised near zero; the `lambda_2 = 10` orthogonal term weighed
 against a loss in [0, 255] units; no spectral-norm loss or learning-rate warm-up; the PUNet details
 the paper does not state (Conv_i/Conv_o sizes, bias use) chosen by us.
