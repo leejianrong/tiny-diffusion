@@ -74,8 +74,8 @@ figures in `docs/figures/`).
 - `denoising/`: noisy-image dataset, training loop, losses, PSNR/SSIM
 - `diffusion/`: vendored DDPM from lucidrains, see `diffusion/UPSTREAM.md`
 - `notebooks/`: experiments and report figures
-- `docs/`: [split-merge round-trip audit](docs/splitmerge-invertibility.md), [WINNet reproduction](docs/winnet-reproduction.md),
-  paper notes in `docs/papers/`, [thesis](docs/thesis.md)
+- `docs/`: [thesis (markdown)](docs/thesis.md), [split-merge round-trip audit](docs/splitmerge-invertibility.md), [WINNet reproduction](docs/winnet-reproduction.md),
+  paper notes in `docs/papers/`
 
 ## Known limitations
 
