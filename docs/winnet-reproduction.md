@@ -62,7 +62,7 @@ spectral norm of its linear part `I + S2 S1` (thresholds at zero), estimated on 
 summed over predict and update nets (`models/winnet/winnet.py`). The estimate equals the dense
 periodic operator's norm to 1e-4 in the tests, including dilation. With `--lambda-s 0.1` every 10
 steps (paper values) the small WINNet scores 26.66 / 26.40 dB, the same as without it to three
-decimals. This is expected here: the loss is about 2 against a reconstruction loss of order 1e5 in
+decimals. This is expected here: the loss is about 2.6 at init against a reconstruction loss of order 1e5 in
 our units (eq. 19 summed over pixels), so its gradient is negligible; the paper's loss scale may
 differ. Not a test of whether the loss helps at full scale.
 
