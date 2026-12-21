@@ -5,6 +5,7 @@ configuration: split 1 -> 16 channels (1 coarse, 15 detail), M lifting pairs of 
 (1 -> 15 predict, 15 -> 1 update), CLISTA on the detail channels, exact inverse.
 """
 
+import torch
 from torch import Tensor, nn
 
 from .clista_denoise import CLISTADenoise
@@ -32,6 +33,16 @@ class SepConv(nn.Module):
     def forward(self, x: Tensor) -> Tensor:
         return self.pointwise(self.depthwise(x))
 
+    def frequency_response(self, n: int) -> Tensor:
+        """(n, n, C, C) complex matrices of the layer as a periodic convolution on an n x n grid."""
+        kernel = self.depthwise.weight[:, 0]  # (C, q, q)
+        q, d = kernel.shape[-1], self.depthwise.dilation[0]
+        offsets = (torch.arange(q, device=kernel.device) - q // 2) * d
+        freqs = 2 * torch.pi * torch.arange(n, device=kernel.device) / n
+        phase = torch.exp(-1j * freqs[:, None] * offsets[None, :])  # (n, q): e^{-i w a}
+        depth = torch.einsum("cab,ua,vb->uvc", kernel.to(phase.dtype), phase, phase)
+        return self.pointwise.weight[:, :, 0, 0] * depth[:, :, None, :]
+
 
 class PUResBlock(nn.Module):
     """x + T(SepConv(T(SepConv(x)))), T a soft-threshold scaled by the noise level (Fig. 4b)."""
@@ -42,6 +53,15 @@ class PUResBlock(nn.Module):
         self.conv2 = SepConv(channels, q, dilation)
         self.thr1 = SoftThresholdActivation(channels)
         self.thr2 = SoftThresholdActivation(channels)
+
+    def spectral_norm(self, n: int = 16) -> Tensor:
+        """Spectral norm of the block with its thresholds at zero: x + S2 S1 x, on an n x n grid.
+
+        An estimate: the exact value for periodic boundaries, sampled at n x n frequencies.
+        """
+        s1, s2 = self.conv1.frequency_response(n), self.conv2.frequency_response(n)
+        eye = torch.eye(s1.shape[-1], device=s1.device)
+        return torch.linalg.matrix_norm(eye + s2 @ s1, ord=2).max()
 
     def forward(self, x: Tensor, sigma: Tensor) -> Tensor:
         return x + self.thr2(self.conv2(self.thr1(self.conv1(x), sigma)), sigma)
@@ -156,3 +176,13 @@ class WINNet(nn.Module):
 
     def orthogonality_loss(self) -> Tensor:
         return sum(c.orthogonality_loss() for c in self.clistas)
+
+    def spectral_norm_loss(self, n: int = 16) -> Tensor:
+        """Paper eq. 15: mean over scales, pairs and blocks of ||P|| + ||U||."""
+        blocks = [
+            b
+            for linn in self.linns
+            for net in (*linn.predict, *linn.update)
+            for b in net.blocks
+        ]
+        return 2 * sum(b.spectral_norm(n) for b in blocks) / len(blocks)

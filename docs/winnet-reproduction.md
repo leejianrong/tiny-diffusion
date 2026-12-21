@@ -55,6 +55,17 @@ detail channels, merge). Same protocol and 800 steps:
   convergence instead of helping. This does not contradict the paper (long training, 173k
   parameters), but it is the first thing to examine in a GPU run.
 
+### Spectral-norm loss
+
+`WINNet.spectral_norm_loss` implements eq. 15: for each residual block of every PUNet, the
+spectral norm of its linear part `I + S2 S1` (thresholds at zero), estimated on a 16x16 FFT grid and
+summed over predict and update nets (`models/winnet/winnet.py`). The estimate equals the dense
+periodic operator's norm to 1e-4 in the tests, including dilation. With `--lambda-s 0.1` every 10
+steps (paper values) the small WINNet scores 26.66 / 26.40 dB, the same as without it to three
+decimals. This is expected here: the loss is about 2 against a reconstruction loss of order 1e5 in
+our units (eq. 19 summed over pixels), so its gradient is negligible; the paper's loss scale may
+differ. Not a test of whether the loss helps at full scale.
+
 Possible reasons the WINNet with lifting lags (hypotheses, not tested): much slower early convergence of a deep
 invertible stack with thresholds initialised near zero; the `lambda_2 = 10` orthogonal term weighed
 against a loss in [0, 255] units; no spectral-norm loss or learning-rate warm-up; the PUNet details
