@@ -30,14 +30,16 @@ One run per row, no repeated seeds.
 | CLISTA only, no lifting (`--pairs 0`, 32 ch), seed 0 | 8,736 | 800 | 28.89 | 28.14 | ~360 |
 | CLISTA only, no lifting (`--pairs 0`, 32 ch), seed 1 | 8,736 | 800 | 28.84 | 28.12 | ~360 |
 | CLISTA only, no lifting (`--pairs 0`, 64 ch) | 17,472 | 800 | 28.99 | 28.22 | ~360 |
+| WINNet small, PUNet output convs zero-initialised (`--zero-init-lifting`), seed 0 | 28,800 | 800 | 29.04 | 28.28 | ~40-50 |
+| Same, seed 1 | 28,800 | 800 | 29.06 | 28.31 | ~40-50 |
 | *Paper, full-size WINNet 1-scale (173k)* | 173k | 1.15e7 patches | 29.22 (BSD68) | | |
 | *Paper, DnCNN-S (556k)* | 556k | | 29.20 (BSD68) | | |
 
 Paper values are from Table I of the paper (BSD68, sigma = 25; Set12: WINNet 1-scale 30.43).
 
 **Reading.** At this tiny budget (12.8k patches, about 0.1% of the paper's 1.15e7) the small DnCNN
-is about 2.7-3 dB ahead of the small WINNet at equal steps, and WINNet is 5x slower per patch on
-CPU. This does not contradict the paper: the models, budget and training length are all far from
+was about 2.7-3 dB ahead of the small WINNet at equal steps with default init (this gap is closed by
+the zero-init fix below), and WINNet is 5x slower per patch on CPU. This does not contradict the paper: the models, budget and training length are all far from
 the paper's, and the WINNet here is a quarter of the paper's size. It also does not support it.
 
 ### CLISTA ablation
@@ -54,6 +56,19 @@ detail channels, merge). Same protocol and 800 steps:
 - So the CLISTA implementation does denoise. At this budget the PUNet lifting steps slow
   convergence instead of helping. This does not contradict the paper (long training, 173k
   parameters), but it is the first thing to examine in a GPU run.
+
+### Why lifting slowed training: initialisation
+
+With the default (Kaiming) init, the randomly initialised PUNets add large random predict/update
+terms to the detail channels on images in [0, 255], so CLISTA starts from corrupted coefficients.
+Starting the PUNet output convolutions at zero (lifting is the identity at init, so the model begins
+as CLISTA-only) removes the gap: 29.04 / 28.28 dB (seed 0) and 29.06 / 28.31 (seed 1), up from
+26.66 / 26.40, and level with the 56k-parameter DnCNN (29.13 / 28.34) at equal steps with half the
+parameters. The cause is shown by the effect of the fix (two seeds, a 2.4 dB change, seed spread
+about 0.05 dB), not by inspecting activations. Whether lifting helps beyond CLISTA-only needs a
+longer run: at 800 steps it is +0.15 dB on Set12 over CLISTA-only (28.89), within what one more seed
+or a few hundred steps could change. The paper's init is Kaiming throughout; its images may also be
+scaled differently, so this is a finding about this reproduction, to try first on GPU.
 
 ### Spectral-norm loss
 
