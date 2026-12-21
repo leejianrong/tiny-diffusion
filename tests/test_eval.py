@@ -1,4 +1,5 @@
 import csv
+import math
 
 import pytest
 
@@ -38,7 +39,8 @@ def test_evaluate_checkpoint_writes_metrics_csv(tmp_path):
 
     out = list(csv.DictReader((tmp_path / "metrics.csv").open()))
     assert [r["t"] for r in out] == ["0", "999"]
-    assert all(float(r["PSNR"]) > 0 for r in out)
+    # random weights at sigma ~ 1 can legitimately score below 0 dB, so only check it is a number
+    assert all(math.isfinite(float(r["PSNR"])) for r in out)
     assert rows[0]["sigma"] < rows[1]["sigma"]
 
 
