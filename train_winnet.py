@@ -131,6 +131,9 @@ def main(argv=None):
         default=10,
         help="add the spectral norm loss every N steps",
     )
+    ap.add_argument(
+        "--zero-init-lifting", action="store_true", help="PUNet output convs start at 0"
+    )
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--max-test-images", type=int, default=None)
@@ -143,6 +146,11 @@ def main(argv=None):
     if args.threads:
         torch.set_num_threads(args.threads)
     model = build(args)
+    if args.zero_init_lifting:
+        for linn in model.linns:
+            for net in (*linn.predict, *linn.update):
+                torch.nn.init.zeros_(net.conv_out.weight)
+                torch.nn.init.zeros_(net.conv_out.bias)
     n_params = sum(p.numel() for p in model.parameters())
     ckpt = args.out / "model.pt"
 
