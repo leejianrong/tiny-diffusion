@@ -3,7 +3,8 @@
 Diffusion models whose denoiser works in a wavelet-like domain. An image is split into a
 coarse part and detail channels (Haar, redundant Haar, DCT or learnable filters), passed
 through invertible lifting steps, denoised on the detail channels (CLISTA or a small UNet),
-and merged back. Code from a master's thesis, trained on CIFAR-10 and Fashion-MNIST.
+and merged back. Research code from a master's thesis, trained on CIFAR-10 and Fashion-MNIST: expect rough edges, and
+open an issue on GitHub for problems.
 
 ![Coarse/detail split of an image](docs/figures/diagrams_for_report/cell05_1.png)
 
@@ -53,8 +54,8 @@ Evaluate a denoiser checkpoint (PSNR/SSIM/MSE at seven noise levels, CSV next to
 
 Ablations (CPU, small Fashion-MNIST subset): `train_denoiser.py` trains a plain denoiser and
 `ablate.py configs/ablation_smoke.json --out runs/abl` runs a config grid x seeds, evaluates each
-Results of the split-merge grid: `docs/ablation_splitmerge.md`.
 run and appends to one `results.csv` (finished runs are skipped on re-run).
+Results of the split-merge grid: `docs/ablation_splitmerge.md`.
 
 WINNet (paper reproduction, grayscale denoising on BSD400 patches, PSNR on Set12/BSD68):
 `sh scripts/fetch_denoise_data.sh` then
@@ -68,11 +69,13 @@ figures in `docs/figures/`).
 ## Layout
 
 - `models/`: `LiftingDenoiser`, wavelet/lifting/CLISTA blocks (`winnet/`), UNet
-- `train.py`, `configs/`: train from a JSON config
+- `train.py`, `configs/`: train from a JSON config; `eval.py`, `ablate.py`, `train_denoiser.py`: evaluate and ablate
+- `models/winnet/winnet.py`, `train_winnet.py`: WINNet and its denoising benchmark
 - `denoising/`: noisy-image dataset, training loop, losses, PSNR/SSIM
 - `diffusion/`: vendored DDPM from lucidrains, see `diffusion/UPSTREAM.md`
 - `notebooks/`: experiments and report figures
-- `docs/`: [split-merge round-trip audit](docs/splitmerge-invertibility.md), [thesis](docs/thesis.md)
+- `docs/`: [split-merge round-trip audit](docs/splitmerge-invertibility.md), [WINNet reproduction](docs/winnet-reproduction.md),
+  paper notes in `docs/papers/`, [thesis](docs/thesis.md)
 
 ## Known limitations
 
