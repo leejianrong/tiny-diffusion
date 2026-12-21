@@ -1,0 +1,7 @@
+# Conclusions
+
+In this work, we investigated the performance of denoising diffusion models using both conventional convolutional architectures and novel lifting-based architectures designed to exploit multi-scale representations and sparsity priors. Through a systematic evaluation on the FashionMNIST dataset, we compared four models: UNet-Large, UNet-Small, TinyDiffusion (UNet), and TinyDiffusion (CLISTA). Our results demonstrate that while UNet-based models continue to offer strong generative performance, lifting-based models, particularly those incorporating convolutional detailed denoisers, can achieve competitive results with significantly fewer parameters.
+
+The TinyDiffusion (UNet) model successfully combined the efficiency of the lifting framework with the representational power of convolutional networks, achieving FID scores comparable to UNet-Small while maintaining a lower parameter count. In contrast, the TinyDiffusion (CLISTA) model, which employed a purely sparse coding-based detailed denoiser, exhibited inferior generative performance and longer training times, suggesting that further refinement is needed for sparsity-based approaches to fully exploit their theoretical advantages in the diffusion framework.
+
+Beyond generative quality, our experiments also highlight important trade-offs between model size, computational cost, and training efficiency, which are critical factors for deploying diffusion models in resource-constrained environments.

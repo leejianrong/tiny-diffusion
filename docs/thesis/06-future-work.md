@@ -1,0 +1,5 @@
+# 6 Future Work
+
+Future work will focus on several directions. First, further architectural improvements to the lifting framework will be explored, including adaptive or learned split-merge operators and hybrid lifting steps that combine sparse and dense transformations. Second, the integration of more advanced conditioning mechanisms, such as attention-based denoising blocks, may further enhance generative fidelity. Third, extending these evaluations to more complex datasets and higher-resolution images will provide a better understanding of the scalability and generalization of lifting-based diffusion models. Finally, investigating alternative loss formulations or training objectives, such as v-parameterization or hybrid prediction schemes, may offer additional gains in stability and sample quality, particularly for lifting-based architectures.
+
+To summarize, this work demonstrates the potential of combining classical signal processing principles with modern diffusion frameworks, opening new opportunities for developing parameter-efficient, interpretable, and scalable generative models.
