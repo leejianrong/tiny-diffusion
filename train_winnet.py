@@ -119,6 +119,18 @@ def main(argv=None):
         default=10.0,
         help="orthogonal loss weight (paper: 10)",
     )
+    ap.add_argument(
+        "--lambda-s",
+        type=float,
+        default=0.0,
+        help="spectral norm loss weight (paper: 0.1)",
+    )
+    ap.add_argument(
+        "--sn-every",
+        type=int,
+        default=10,
+        help="add the spectral norm loss every N steps",
+    )
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--max-test-images", type=int, default=None)
@@ -152,6 +164,8 @@ def main(argv=None):
             loss = ((pred - x) ** 2).sum() / (2 * args.batch)  # paper eq. 19
             if args.model == "winnet" and args.lambda_o:
                 loss = loss + args.lambda_o * model.orthogonality_loss()
+            if args.model == "winnet" and args.lambda_s and step % args.sn_every == 0:
+                loss = loss + args.lambda_s * model.spectral_norm_loss()
             opt.zero_grad()
             loss.backward()
             opt.step()
