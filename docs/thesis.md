@@ -39,3 +39,25 @@ Which tables and figures are affected: [thesis-audit.md](thesis-audit.md).
 - Section 5.2 says 3 coarse and 10 detail channels; chapter 4 uses 9 detail channels.
 - Section 4.2.2 lists its models as having 4 RevNet lifting steps, the same as 4.2.3.
 - The appendix has no captions; its 28 image grids are listed in PDF order under the A.1 headings.
+- Section 4.5.5 puts the CLISTA detail denoiser at about 1M parameters and the UNet one at about
+  3M. Table 4.1 shows 170k parameters for the CLISTA-only models and totals of 1.60M (CLISTA) vs
+  3.88M (UNet), a difference of 2.28M.
+- Section 4.5.1 and Table 4.1 use the same DCT rows, but the DCT patch size behind "144" and "9"
+  detail channels is not stated anywhere in the report.
+- Section 3.2.2 describes the learnable operator as an over-complete frame with Haar-initialised
+  filters. The code (`CayleySplitMerge`) is a different operator, see the next section.
+
+## Erratum (added with the repository, not part of the report)
+
+- The DCT and stationary-Haar split-merge operators used for the chapter 4 and chapter 5 results
+  did not reconstruct their input exactly, contrary to the text of section 3.2.2. Details:
+  [splitmerge-invertibility.md](splitmerge-invertibility.md).
+- Affected: Table 4.1 rows with DCT or Haar SWT, Figures 4.1 to 4.4, 4.8 and 4.9, and the two
+  TinyDiffusion rows and columns of Tables 5.1 and 5.2 and Figures 5.3 and 5.4. Unaffected: the UNet
+  baselines and the Haar DWT rows. Full table: [thesis-audit.md](thesis-audit.md).
+- The reported numbers are measurements of the architecture as it was run. They have not been
+  re-run at thesis scale. A CPU rerun with exact operators (Fashion-MNIST, 3 seeds) keeps the
+  direction of the SWT claim at t=250 but shrinks the margin to about 2.2 dB, and plain Haar wins at
+  t=0: [ablation_splitmerge.md](ablation_splitmerge.md).
+- An earlier version of this repository's README quoted a gap of about 3 dB from the same ablation
+  run with the old operators. That figure is withdrawn.
