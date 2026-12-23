@@ -51,7 +51,7 @@ This is the same idea that closed the WINNet gap ([winnet-reproduction.md](winne
 ## Reading
 
 - **The PU deficit in the thesis may be an initialisation effect.** With zero init, soft-threshold lifting
-  goes from 5-7 dB behind RevNet to within 0.2 dB of it at t=250 and ahead of it at t=750
+  goes from 3-8 dB behind RevNet (default init) to within 0.2 dB of it at t=250 and ahead of it at t=750
   (12.14 vs 11.08, std about 0.3). The thesis' RevNet > PUNet conclusion (section 4.5.4, Table 4.1) used
   default init. This is one CPU-scale dataset and 3 epochs, so it shows the init matters here, not that
   the thesis conclusion is wrong at its scale. Testing it at thesis scale would need a CIFAR-10 run
