@@ -47,6 +47,7 @@ class LiftingDenoiser(nn.Module):
         num_haar_scales: int | None = None,
         num_learnable_filters: int | None = None,
         learnable_patch_size: int = 2,
+        zero_init_lifting: bool = False,
         **detail_denoiser_kwargs,
     ) -> None:
         super().__init__()
@@ -178,6 +179,9 @@ class LiftingDenoiser(nn.Module):
                 )
             )
 
+        if zero_init_lifting:
+            self._zero_init_lifting()
+
         # Denoiser (acts on detailed channels) -------------------------------------------------------
 
         self.detail_denoiser_type = detail_denoiser
@@ -203,6 +207,25 @@ class LiftingDenoiser(nn.Module):
                     choices=self.DETAIL_DENOISER_CHOICES,
                 )
             )
+
+    def _zero_init_lifting(self) -> None:
+        """Start every lifting step as (close to) the identity map.
+
+        RevNet: the last FiLM layer is zeroed, so each conditioner outputs exactly 0. Soft-threshold
+        PU nets: the output soft-threshold has zero gradient at exactly 0, so the output scale
+        is set to 1% instead of 0.
+        """
+        for step in self.lifting_steps:
+            if isinstance(step, RevNetLiftingPair):
+                for net in (step.f, step.g):
+                    nn.init.zeros_(net.b3.film.mlp[2].weight)
+                    nn.init.zeros_(net.b3.film.mlp[2].bias)
+            elif isinstance(step, PredictUpdateLiftingPair):
+                for net in (step.predict_net, step.update_net):
+                    block = net.out_conv
+                    block.norm2.gain.data.mul_(0.01)
+                    if isinstance(block.skip, nn.Conv2d):
+                        block.skip.weight.data.mul_(0.01)
 
     def forward(self, x_noisy: Tensor, noise_cond: Tensor) -> Tensor:        
         if self.do_convert_t_to_sigma:
