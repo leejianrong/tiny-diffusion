@@ -3,8 +3,10 @@
 Markdown conversion of the author's MEng report (Imperial College London, 2025; the title page says
 "Interim Report"). The text and equations are transcribed from the PDF; figures are not included
 (each is a placeholder with its caption), and the author's student number is omitted. The PDF is
-the authoritative version. The transcription has not been fully proofread: report typos or
-mismatches as issues.
+the authoritative version. Checked against the PDF in December 2026: a word and number comparison
+with the PDF text layer found no missing or added prose and every decimal number matches, and two
+page-by-page read-throughs of the page images reported no transcription errors. Equations were
+only checked by those read-throughs, not by a tool. Report typos or mismatches as issues.
 
 **Licence.** The report is made available under Creative Commons Attribution Non-Commercial
 No Derivatives, as its own copyright declaration says. The repository's MIT licence covers the code,
