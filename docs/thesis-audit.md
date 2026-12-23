@@ -24,7 +24,7 @@ audit, not from the original checkpoints (none are in the repo).
 | Table 4.1, rows with Haar SWT (no lifting 22.40; RevNet CLISTA 24.00; RevNet UNet 23.94) | `haar_redundant` | Affected. |
 | Fig 4.1, 4.2 (detail channels 144 vs 9, lifting vs none) | DCT | Affected. The "144 channels hurts lifting" explanation in 4.5.1 rests on DCT runs only. |
 | Fig 4.3, 4.4 (operator comparison) | DCT, DWT, SWT | Affected for DCT and SWT, so the comparison itself is affected. Section 4.5.3 credits SWT's redundancy; the CPU rerun supports the direction at t=250 (see below). |
-| Fig 4.5, 4.6, 4.7 and Table 4.1 times (RevNet vs PUNet lifting) | DWT (Fig 4.6), DCT, DWT | Mixed. The DWT part is operator-unaffected. Separately, TDF-35 found that default-initialised PUNet lifting slows convergence (zero-init removes the gap in WINNet). The thesis PUNet is a different network, so whether its deficit is partly initialisation is untested. That is TDF-42. |
+| Fig 4.5, 4.6, 4.7 and Table 4.1 times (RevNet vs PUNet lifting) | DWT (Fig 4.6), DCT, DWT | Mixed. The DWT part is operator-unaffected. Separately, TDF-35 found that default-initialised PUNet lifting slows convergence (zero-init removes the gap in WINNet). The thesis PUNet is a different network. A CPU rerun (TDF-42) found that near-zero init lifts soft-threshold lifting by 5-6 dB at t=250 and 750, to roughly RevNet level, so the thesis RevNet > PUNet gap may largely be initialisation: [ablation_lifting_denoiser.md](ablation_lifting_denoiser.md). |
 | Fig 4.8, 4.9 (CLISTA vs UNet detail denoiser; lifting vs UNet baselines) | SWT | Affected. UNet baselines unaffected. |
 
 ## Chapter 5 (diffusion, Fashion-MNIST)

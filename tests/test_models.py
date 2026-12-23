@@ -62,6 +62,30 @@ def test_revnet_lifting_is_invertible():
     assert torch.allclose(d2, detail, atol=1e-4)
 
 
+def test_zero_init_revnet_lifting_starts_as_identity():
+    model = LiftingDenoiser(
+        hidden_channels=8, num_lifting_steps=2, lifting_type="revnet", latent_channels=9,
+        zero_init_lifting=True,
+    )
+    coarse, detail = torch.randn(2, 3, 16, 16), torch.randn(2, 9, 16, 16)
+    for step in model.lifting_steps:
+        c2, d2 = step(coarse, detail, SIGMA)
+        assert torch.equal(c2, coarse) and torch.equal(d2, detail)
+
+
+def test_zero_init_soft_threshold_lifting_is_near_identity_and_trainable():
+    model = LiftingDenoiser(
+        hidden_channels=8, num_lifting_steps=1, lifting_type="soft_threshold", latent_channels=9,
+        zero_init_lifting=True,
+    )
+    coarse, detail = torch.randn(2, 3, 16, 16), torch.randn(2, 9, 16, 16)
+    step = model.lifting_steps[0]
+    c2, d2 = step(coarse, detail, SIGMA)
+    assert (c2 - coarse).abs().max() < 0.1 and (d2 - detail).abs().max() < 0.1
+    c2.sum().backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in step.parameters())
+
+
 @pytest.mark.parametrize("split_merge", ["haar", "learnable"])
 def test_default_loss_runs_for_every_split_merge(split_merge):
     model = _make(split_merge, {}, "revnet")
