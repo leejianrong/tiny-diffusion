@@ -31,6 +31,7 @@ The report predates the operator fix (PR #19). The code the experiments ran on h
 operators (`haar_redundant`, `learnable`, `dct`) that did not reconstruct exactly, see
 [docs/splitmerge-invertibility.md](splitmerge-invertibility.md). The chapter 4 and 5 results involving those operators have not been re-run at thesis scale; a
 small CPU rerun is in [docs/ablation_splitmerge.md](ablation_splitmerge.md).
+Which tables and figures are affected: [thesis-audit.md](thesis-audit.md).
 
 ## Inconsistencies in the source, kept as written
 
