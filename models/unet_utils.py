@@ -15,7 +15,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange, repeat  # make sure einops is installed
 from einops.layers.torch import Rearrange
-from .attend import Attend
+from diffusion.attend import Attend
 from .helpers import exists, default, divisible_by
 
 
