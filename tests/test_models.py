@@ -138,3 +138,10 @@ def test_circular_synthesis_is_the_adjoint_of_analysis():
     lhs = (circular_analysis(x, kernel.repeat(2, 1, 1, 1), 2, dilation=2) * f).sum()
     rhs = (x * circular_synthesis(f, kernel.repeat(2, 1, 1, 1), 2, dilation=2)).sum()
     assert lhs.item() == pytest.approx(rhs.item(), rel=1e-4)
+
+
+def test_unet_uses_the_vendored_attend():
+    from diffusion.attend import Attend
+    from models import unet_utils
+
+    assert unet_utils.Attend is Attend
